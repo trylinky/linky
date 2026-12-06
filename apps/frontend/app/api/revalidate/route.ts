@@ -1,8 +1,13 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
 const MAX_TAGS_PER_REQUEST = 20;
 const MAX_TAG_LENGTH = 256;
+
+// Hash both sides so the comparison is constant-time and a length mismatch
+// cannot throw.
+const sha256 = (value: string) => createHash('sha256').update(value).digest();
 
 /**
  * Internal revalidation bridge: lets apps/api invalidate the public page
@@ -13,9 +18,12 @@ const MAX_TAG_LENGTH = 256;
 export async function POST(request: NextRequest) {
   const apiKey = request.headers.get('x-internal-api-key');
 
+  const expected = process.env.INTERNAL_API_KEY;
+
   if (
-    !process.env.INTERNAL_API_KEY ||
-    apiKey !== process.env.INTERNAL_API_KEY
+    !expected ||
+    !apiKey ||
+    !timingSafeEqual(sha256(apiKey), sha256(expected))
   ) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
